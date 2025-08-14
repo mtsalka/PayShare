@@ -7,24 +7,13 @@ import { Badge } from '@/components/ui/badge';
 import { MemberForm } from '@/components/member-form';
 import { ExpenseForm } from '@/components/expense-form';
 import { SettlementCalculator } from '@/lib/settlement-calculator';
-import { Member, UiSettlement, MemberBalance, convertDbExpenseToUI, convertUIAmountToDb, convertDbSettlementToUI, convertDbAmountToUI } from '@/lib/types';
+import { Member, UIExpense, UiSettlement, MemberBalance, convertDbExpenseToUI, convertUIAmountToDb, convertDbSettlementToUI, convertDbAmountToUI } from '@/lib/types';
 import { Receipt, Users, ChartPie, Handshake, Plus, Edit2, Trash2, CheckCircle, Clock, DollarSign, BarChart3, TrendingUp, ArrowRight, Lightbulb, RotateCcw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { queryClient, apiRequest } from '@/lib/queryClient';
 
 type Tab = 'overview' | 'members' | 'expenses' | 'settlements';
-
-// UI expense type to match existing component expectations
-interface UIExpense {
-  id: string;
-  description: string;
-  amount: number;
-  paidBy: string;
-  splitAmong: string[];
-  date: string;
-  isPaid: boolean;
-}
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>('overview');

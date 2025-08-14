@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Member, Expense } from '@/lib/types';
+import { Member, UIExpense } from '@/lib/types';
 
 const expenseSchema = z.object({
   description: z.string().min(1, 'Description is required').max(100, 'Description is too long'),
@@ -21,9 +21,9 @@ type ExpenseFormData = z.infer<typeof expenseSchema>;
 interface ExpenseFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (expense: Omit<Expense, 'id'>) => void;
+  onSubmit: (expense: Omit<UIExpense, 'id' | 'createdAt'>) => void;
   members: Member[];
-  expense?: Expense;
+  expense?: UIExpense;
 }
 
 export function ExpenseForm({ isOpen, onClose, onSubmit, members, expense }: ExpenseFormProps) {

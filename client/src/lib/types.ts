@@ -11,6 +11,17 @@ export interface MemberBalance {
   balance: number;
 }
 
+// Frontend-specific expense type with string date for compatibility with form handling
+export interface UIExpense {
+  id: string;
+  description: string;
+  amount: number;
+  paidBy: string;
+  splitAmong: string[];
+  isPaid: boolean;
+  date: string;
+}
+
 // Frontend-specific settlement type for compatibility with existing UI code
 export interface UiSettlement {
   id: string;
@@ -39,10 +50,14 @@ export const convertDbSettlementToUI = (settlement: DbSettlement): UiSettlement 
   };
 };
 
-export const convertDbExpenseToUI = (expense: DbExpense): Omit<DbExpense, 'amount' | 'date'> & { amount: number; date: string } => {
+export const convertDbExpenseToUI = (expense: DbExpense): UIExpense => {
   return {
-    ...expense,
+    id: expense.id,
+    description: expense.description,
     amount: convertDbAmountToUI(expense.amount),
+    paidBy: expense.paidBy,
+    splitAmong: expense.splitAmong,
+    isPaid: expense.isPaid,
     date: expense.date.toISOString(),
   };
 };
