@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { MemberForm } from '@/components/member-form';
 import { ExpenseForm } from '@/components/expense-form';
 import { SettlementCalculator } from '@/lib/settlement-calculator';
-import { Member, UIExpense, UiSettlement, MemberBalance, convertDbExpenseToUI, convertUIAmountToDb, convertDbSettlementToUI, convertDbAmountToUI } from '@/lib/types';
+import { Member, UIExpense, UiSettlement, MemberBalance, ApiExpense, convertApiExpenseToUI, convertUIAmountToDb, convertDbSettlementToUI, convertDbAmountToUI } from '@/lib/types';
 import { Receipt, Users, ChartPie, Handshake, Plus, Edit2, Trash2, CheckCircle, Clock, DollarSign, BarChart3, TrendingUp, ArrowRight, Lightbulb, RotateCcw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -38,14 +38,14 @@ export default function Home() {
   });
 
   // Fetch expenses from API
-  const { data: dbExpenses = [], isLoading: expensesLoading } = useQuery<any[]>({
+  const { data: apiExpenses = [], isLoading: expensesLoading } = useQuery<ApiExpense[]>({
     queryKey: ['/api/expenses'],
   });
 
-  // Convert DB expenses to UI format with memoization to prevent infinite re-renders
+  // Convert API expenses to UI format with memoization to prevent infinite re-renders
   const expenses: UIExpense[] = useMemo(() => 
-    dbExpenses.map(convertDbExpenseToUI), 
-    [dbExpenses]
+    apiExpenses.map(convertApiExpenseToUI), 
+    [apiExpenses]
   );
 
   // Memoize balance calculations to prevent infinite re-renders

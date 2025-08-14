@@ -11,11 +11,22 @@ export interface MemberBalance {
   balance: number;
 }
 
+// API response type - expenses come from API with dates as strings and amounts as integers
+export interface ApiExpense {
+  id: string;
+  description: string;
+  amount: number; // This is in cents from the API
+  paidBy: string;
+  splitAmong: string[];
+  isPaid: boolean;
+  date: string; // Already a string from API
+}
+
 // Frontend-specific expense type with string date for compatibility with form handling
 export interface UIExpense {
   id: string;
   description: string;
-  amount: number;
+  amount: number; // Converted to dollars for UI
   paidBy: string;
   splitAmong: string[];
   isPaid: boolean;
@@ -59,6 +70,19 @@ export const convertDbExpenseToUI = (expense: DbExpense): UIExpense => {
     splitAmong: expense.splitAmong,
     isPaid: expense.isPaid,
     date: typeof expense.date === 'string' ? expense.date : expense.date.toISOString(),
+  };
+};
+
+// Convert API expense (from HTTP response) to UI format
+export const convertApiExpenseToUI = (expense: ApiExpense): UIExpense => {
+  return {
+    id: expense.id,
+    description: expense.description,
+    amount: convertDbAmountToUI(expense.amount), // Convert cents to dollars
+    paidBy: expense.paidBy,
+    splitAmong: expense.splitAmong,
+    isPaid: expense.isPaid,
+    date: expense.date, // Already a string
   };
 };
 
