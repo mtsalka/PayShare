@@ -17,8 +17,6 @@ type Tab = 'overview' | 'members' | 'expenses' | 'settlements';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
-  const [memberBalances, setMemberBalances] = useState<MemberBalance[]>([]);
-  const [settlements, setSettlements] = useState<UiSettlement[]>([]);
   
   const [showMemberForm, setShowMemberForm] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
@@ -42,36 +40,38 @@ export default function Home() {
     queryKey: ['/api/expenses'],
   });
 
+  // Fetch settlements from API
+  const { data: dbSettlements = [], isLoading: settlementsLoading } = useQuery<any[]>({
+    queryKey: ['/api/settlements'],
+  });
+
   // Convert API expenses to UI format with memoization to prevent infinite re-renders
   const expenses: UIExpense[] = useMemo(() => 
     apiExpenses.map(convertApiExpenseToUI), 
     [apiExpenses]
   );
 
-  // Memoize balance calculations to prevent infinite re-renders
-  const memberBalancesMemo = useMemo(() => {
+  // Calculate member balances from expenses only
+  const memberBalances = useMemo(() => {
     if (members.length > 0 && expenses.length >= 0) {
       return SettlementCalculator.calculateMemberBalances(members, expenses);
     }
     return [];
   }, [members, expenses]);
 
-  // Memoize settlements calculations
-  const settlementsMemo = useMemo(() => {
-    if (memberBalancesMemo.length > 0) {
-      return SettlementCalculator.optimizeSettlements(memberBalancesMemo, members);
+  // Generate suggested settlements from current balances (not stored ones)
+  const suggestedSettlements = useMemo(() => {
+    if (memberBalances.length > 0) {
+      return SettlementCalculator.optimizeSettlements(memberBalances, members);
     }
     return [];
-  }, [memberBalancesMemo, members]);
+  }, [memberBalances, members]);
 
-  // Update state when memoized values change
-  useEffect(() => {
-    setMemberBalances(memberBalancesMemo);
-  }, [memberBalancesMemo]);
-
-  useEffect(() => {
-    setSettlements(settlementsMemo);
-  }, [settlementsMemo]);
+  // Convert database settlements to UI format
+  const settlements = useMemo(() => 
+    dbSettlements.map(convertDbSettlementToUI), 
+    [dbSettlements]
+  );
 
   // Member mutations
   const addMemberMutation = useMutation({
@@ -258,17 +258,44 @@ export default function Home() {
     });
   };
 
-  // Settlement handling - these are computed, so no backend storage needed
+  // Settlement mutations
+  const createSettlementMutation = useMutation({
+    mutationFn: (settlementData: { fromMember: string; toMember: string; amount: number }) =>
+      apiRequest('POST', '/api/settlements', {
+        ...settlementData,
+        amount: convertUIAmountToDb(settlementData.amount),
+        isPaid: false,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      toast({
+        title: "Settlement created",
+        description: "Settlement has been saved for tracking.",
+      });
+    },
+  });
+
+  const markSettlementPaidMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest('PUT', `/api/settlements/${id}`, { isPaid: true }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      toast({
+        title: "Settlement marked as paid",
+        description: "The settlement has been marked as completed.",
+      });
+    },
+  });
+
   const handleMarkSettlementPaid = (settlementId: string) => {
-    const updatedSettlements = settlements.map(settlement =>
-      settlement.id === settlementId ? { ...settlement, isPaid: true } : settlement
-    );
-    
-    setSettlements(updatedSettlements);
-    
-    toast({
-      title: "Settlement marked as paid",
-      description: "The settlement has been marked as completed.",
+    markSettlementPaidMutation.mutate(settlementId);
+  };
+
+  const handleCreateSettlementFromSuggestion = (suggestion: UiSettlement) => {
+    createSettlementMutation.mutate({
+      fromMember: suggestion.from,
+      toMember: suggestion.to,
+      amount: suggestion.amount,
     });
   };
 
@@ -734,11 +761,11 @@ export default function Home() {
                     variant="outline" 
                     size="sm"
                     onClick={() => {
-                      const optimizedSettlements = SettlementCalculator.optimizeSettlements(memberBalances, members);
-                      setSettlements(optimizedSettlements);
+                      // Clear existing settlements and regenerate from current balances
+                      queryClient.setQueryData(['/api/settlements'], []);
                       toast({
-                        title: "Settlements optimized",
-                        description: "Settlement calculations have been updated.",
+                        title: "Settlements recalculated",
+                        description: "Settlement calculations have been updated based on current balances.",
                       });
                     }}
                     data-testid="button-optimize-settlements"
@@ -748,15 +775,27 @@ export default function Home() {
                   </Button>
                 </div>
                 
-                {settlements.filter(s => !s.isPaid).length === 0 ? (
-                  <div className="text-center py-8 text-gray-500">
-                    <CheckCircle className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-                    <p>All settled up! No pending settlements.</p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="space-y-4">
-                      {settlements.filter(s => !s.isPaid).map((settlement) => {
+                {/* Show stored settlements first, then suggested settlements if none exist */}
+                {(() => {
+                  const unpaidStoredSettlements = settlements.filter(s => !s.isPaid);
+                  const hasUnpaidStored = unpaidStoredSettlements.length > 0;
+                  const hasSuggested = suggestedSettlements.length > 0;
+                  
+                  if (!hasUnpaidStored && !hasSuggested) {
+                    return (
+                      <div className="text-center py-8 text-gray-500">
+                        <CheckCircle className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                        <p>All settled up! No pending settlements.</p>
+                      </div>
+                    );
+                  }
+                  
+                  const displaySettlements = hasUnpaidStored ? unpaidStoredSettlements : suggestedSettlements;
+                  
+                  return (
+                    <>
+                      <div className="space-y-4">
+                        {displaySettlements.map((settlement) => {
                         const fromMember = getMember(settlement.from);
                         const toMember = getMember(settlement.to);
                         
@@ -786,33 +825,49 @@ export default function Home() {
                               {fromMember.name} owes {toMember.name}
                             </p>
                             <div className="flex space-x-2">
-                              <Button
-                                size="sm"
-                                className="bg-[#388E3C] hover:bg-green-700"
-                                onClick={() => handleMarkSettlementPaid(settlement.id)}
-                                data-testid={`button-mark-settlement-paid-${settlement.id}`}
-                              >
-                                <CheckCircle className="w-4 h-4 mr-1" />
-                                Mark as Paid
-                              </Button>
+                              {hasUnpaidStored ? (
+                                <Button
+                                  size="sm"
+                                  className="bg-[#388E3C] hover:bg-green-700"
+                                  onClick={() => handleMarkSettlementPaid(settlement.id)}
+                                  data-testid={`button-mark-settlement-paid-${settlement.id}`}
+                                >
+                                  <CheckCircle className="w-4 h-4 mr-1" />
+                                  Mark as Paid
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleCreateSettlementFromSuggestion(settlement)}
+                                  data-testid={`button-save-settlement-${settlement.id}`}
+                                >
+                                  <Plus className="w-4 h-4 mr-1" />
+                                  Save Settlement
+                                </Button>
+                              )}
                             </div>
                           </div>
                         );
                       })}
                     </div>
 
-                    <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                      <div className="flex items-center text-[#1976D2] mb-2">
-                        <Lightbulb className="w-4 h-4 mr-2" />
-                        <span className="font-medium">Settlement Summary</span>
+                      <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+                        <div className="flex items-center text-[#1976D2] mb-2">
+                          <Lightbulb className="w-4 h-4 mr-2" />
+                          <span className="font-medium">Settlement Summary</span>
+                        </div>
+                        <p className="text-sm text-gray-700">
+                          With {displaySettlements.length} simple transaction{displaySettlements.length !== 1 ? 's' : ''}, all balances will be settled. 
+                          {hasUnpaidStored 
+                            ? "These are saved settlements that you can mark as paid when completed."
+                            : "This is the most optimized solution requiring the minimum number of payments."
+                          }
+                        </p>
                       </div>
-                      <p className="text-sm text-gray-700">
-                        With {settlements.filter(s => !s.isPaid).length} simple transaction{settlements.filter(s => !s.isPaid).length !== 1 ? 's' : ''}, all balances will be settled. 
-                        This is the most optimized solution requiring the minimum number of payments.
-                      </p>
-                    </div>
-                  </>
-                )}
+                    </>
+                  );
+                })()}
               </CardContent>
             </Card>
           </div>
