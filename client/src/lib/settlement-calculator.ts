@@ -12,7 +12,7 @@ interface UIExpense {
 }
 
 export class SettlementCalculator {
-  static calculateMemberBalances(members: Member[], expenses: UIExpense[]): MemberBalance[] {
+  static calculateMemberBalances(members: Member[], expenses: UIExpense[], paidSettlements: UiSettlement[] = []): MemberBalance[] {
     const balances: Record<string, number> = {};
     
     // Initialize all member balances to 0
@@ -31,6 +31,14 @@ export class SettlementCalculator {
       expense.splitAmong.forEach((memberId: string) => {
         balances[memberId] -= splitAmount;
       });
+    });
+
+    // Apply paid settlements to balances
+    paidSettlements.forEach(settlement => {
+      // When someone pays a settlement, their balance goes up (they've settled their debt)
+      // and the recipient's balance goes down (they've been paid back)
+      balances[settlement.from] += settlement.amount;
+      balances[settlement.to] -= settlement.amount;
     });
 
     return members.map(member => ({

@@ -51,13 +51,20 @@ export default function Home() {
     [apiExpenses]
   );
 
-  // Calculate member balances from expenses only
+  // Convert database settlements to UI format
+  const settlements = useMemo(() => 
+    dbSettlements.map(convertDbSettlementToUI), 
+    [dbSettlements]
+  );
+
+  // Calculate member balances from expenses and paid settlements
   const memberBalances = useMemo(() => {
     if (members.length > 0 && expenses.length >= 0) {
-      return SettlementCalculator.calculateMemberBalances(members, expenses);
+      const paidSettlements = settlements.filter(s => s.isPaid);
+      return SettlementCalculator.calculateMemberBalances(members, expenses, paidSettlements);
     }
     return [];
-  }, [members, expenses]);
+  }, [members, expenses, settlements]);
 
   // Generate suggested settlements from current balances (not stored ones)
   const suggestedSettlements = useMemo(() => {
@@ -66,12 +73,6 @@ export default function Home() {
     }
     return [];
   }, [memberBalances, members]);
-
-  // Convert database settlements to UI format
-  const settlements = useMemo(() => 
-    dbSettlements.map(convertDbSettlementToUI), 
-    [dbSettlements]
-  );
 
   // Member mutations
   const addMemberMutation = useMutation({
