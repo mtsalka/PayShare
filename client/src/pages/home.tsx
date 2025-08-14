@@ -48,16 +48,30 @@ export default function Home() {
     [dbExpenses]
   );
 
-  // Recalculate balances and settlements when members or expenses change
-  useEffect(() => {
-    if (members.length > 0) {
-      const balances = SettlementCalculator.calculateMemberBalances(members, expenses);
-      setMemberBalances(balances);
-      
-      const optimizedSettlements = SettlementCalculator.optimizeSettlements(balances, members);
-      setSettlements(optimizedSettlements);
+  // Memoize balance calculations to prevent infinite re-renders
+  const memberBalancesMemo = useMemo(() => {
+    if (members.length > 0 && expenses.length >= 0) {
+      return SettlementCalculator.calculateMemberBalances(members, expenses);
     }
+    return [];
   }, [members, expenses]);
+
+  // Memoize settlements calculations
+  const settlementsMemo = useMemo(() => {
+    if (memberBalancesMemo.length > 0) {
+      return SettlementCalculator.optimizeSettlements(memberBalancesMemo, members);
+    }
+    return [];
+  }, [memberBalancesMemo, members]);
+
+  // Update state when memoized values change
+  useEffect(() => {
+    setMemberBalances(memberBalancesMemo);
+  }, [memberBalancesMemo]);
+
+  useEffect(() => {
+    setSettlements(settlementsMemo);
+  }, [settlementsMemo]);
 
   // Member mutations
   const addMemberMutation = useMutation({

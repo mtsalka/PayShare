@@ -58,7 +58,7 @@ export const convertDbExpenseToUI = (expense: DbExpense): UIExpense => {
     paidBy: expense.paidBy,
     splitAmong: expense.splitAmong,
     isPaid: expense.isPaid,
-    date: expense.date.toISOString(),
+    date: typeof expense.date === 'string' ? expense.date : expense.date.toISOString(),
   };
 };
 
