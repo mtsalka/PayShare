@@ -6,84 +6,135 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { MemberForm } from '@/components/member-form';
 import { ExpenseForm } from '@/components/expense-form';
-import { LocalStorage } from '@/lib/storage';
 import { SettlementCalculator } from '@/lib/settlement-calculator';
-import { Member, Expense, Settlement, MemberBalance } from '@/lib/types';
+import { Member, UiSettlement, MemberBalance, convertDbExpenseToUI, convertUIAmountToDb, convertDbSettlementToUI, convertDbAmountToUI } from '@/lib/types';
 import { Receipt, Users, ChartPie, Handshake, Plus, Edit2, Trash2, CheckCircle, Clock, DollarSign, BarChart3, TrendingUp, ArrowRight, Lightbulb, RotateCcw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { queryClient, apiRequest } from '@/lib/queryClient';
 
 type Tab = 'overview' | 'members' | 'expenses' | 'settlements';
 
+// UI expense type to match existing component expectations
+interface UIExpense {
+  id: string;
+  description: string;
+  amount: number;
+  paidBy: string;
+  splitAmong: string[];
+  date: string;
+  isPaid: boolean;
+}
+
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
-  const [members, setMembers] = useState<Member[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [memberBalances, setMemberBalances] = useState<MemberBalance[]>([]);
+  const [settlements, setSettlements] = useState<UiSettlement[]>([]);
   
   const [showMemberForm, setShowMemberForm] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | undefined>();
-  const [editingExpense, setEditingExpense] = useState<Expense | undefined>();
+  const [editingExpense, setEditingExpense] = useState<UIExpense | undefined>();
   const [deletingMember, setDeletingMember] = useState<Member | undefined>();
-  const [deletingExpense, setDeletingExpense] = useState<Expense | undefined>();
+  const [deletingExpense, setDeletingExpense] = useState<UIExpense | undefined>();
   
   const [expenseFilter, setExpenseFilter] = useState({ member: 'all', status: 'all' });
 
   const { toast } = useToast();
 
-  // Load data from localStorage on mount
-  useEffect(() => {
-    const loadedMembers = LocalStorage.getMembers();
-    const loadedExpenses = LocalStorage.getExpenses();
-    const loadedSettlements = LocalStorage.getSettlements();
-    
-    setMembers(loadedMembers);
-    setExpenses(loadedExpenses);
-    setSettlements(loadedSettlements);
-  }, []);
+  // Fetch members from API
+  const { data: members = [], isLoading: membersLoading } = useQuery({
+    queryKey: ['/api/members'],
+    select: (data: Member[]) => data,
+  });
+
+  // Fetch expenses from API
+  const { data: dbExpenses = [], isLoading: expensesLoading } = useQuery<any[]>({
+    queryKey: ['/api/expenses'],
+  });
+
+  // Convert DB expenses to UI format
+  const expenses: UIExpense[] = dbExpenses.map(convertDbExpenseToUI);
 
   // Recalculate balances and settlements when members or expenses change
   useEffect(() => {
-    const balances = SettlementCalculator.calculateMemberBalances(members, expenses);
-    setMemberBalances(balances);
-    
-    const optimizedSettlements = SettlementCalculator.optimizeSettlements(balances, members);
-    setSettlements(optimizedSettlements);
-    LocalStorage.saveSettlements(optimizedSettlements);
+    if (members.length > 0) {
+      const balances = SettlementCalculator.calculateMemberBalances(members, expenses);
+      setMemberBalances(balances);
+      
+      const optimizedSettlements = SettlementCalculator.optimizeSettlements(balances, members);
+      setSettlements(optimizedSettlements);
+    }
   }, [members, expenses]);
 
-  const handleAddMember = (memberData: Omit<Member, 'id'>) => {
-    const newMember: Member = {
-      ...memberData,
-      id: Date.now().toString(),
-    };
-    
-    const updatedMembers = [...members, newMember];
-    setMembers(updatedMembers);
-    LocalStorage.saveMembers(updatedMembers);
-    
-    toast({
-      title: "Member added",
-      description: `${memberData.name} has been added to the group.`,
-    });
+  // Member mutations
+  const addMemberMutation = useMutation({
+    mutationFn: (memberData: { name: string; initials: string; color: string }) =>
+      apiRequest('POST', '/api/members', memberData),
+    onSuccess: (newMember, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/members'] });
+      toast({
+        title: "Member added",
+        description: `${variables.name} has been added to the group.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add member. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateMemberMutation = useMutation({
+    mutationFn: ({ id, memberData }: { id: string; memberData: { name: string; initials: string; color: string } }) =>
+      apiRequest('PUT', `/api/members/${id}`, memberData),
+    onSuccess: (updatedMember, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/members'] });
+      setEditingMember(undefined);
+      toast({
+        title: "Member updated",
+        description: `${variables.memberData.name} has been updated.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update member. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMemberMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest('DELETE', `/api/members/${id}`),
+    onSuccess: (_, deletedId) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/members'] });
+      setDeletingMember(undefined);
+      const deletedMemberName = members.find(m => m.id === deletedId)?.name || 'Member';
+      toast({
+        title: "Member deleted",
+        description: `${deletedMemberName} has been removed from the group.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete member. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddMember = (memberData: { name: string; initials: string; color: string }) => {
+    addMemberMutation.mutate(memberData);
   };
 
-  const handleEditMember = (memberData: Omit<Member, 'id'>) => {
+  const handleEditMember = (memberData: { name: string; initials: string; color: string }) => {
     if (!editingMember) return;
-    
-    const updatedMembers = members.map(member =>
-      member.id === editingMember.id ? { ...member, ...memberData } : member
-    );
-    
-    setMembers(updatedMembers);
-    LocalStorage.saveMembers(updatedMembers);
-    setEditingMember(undefined);
-    
-    toast({
-      title: "Member updated",
-      description: `${memberData.name} has been updated.`,
-    });
+    updateMemberMutation.mutate({ id: editingMember.id, memberData });
   };
 
   const handleDeleteMember = () => {
@@ -104,88 +155,110 @@ export default function Home() {
       return;
     }
     
-    const updatedMembers = members.filter(member => member.id !== deletingMember.id);
-    setMembers(updatedMembers);
-    LocalStorage.saveMembers(updatedMembers);
-    setDeletingMember(undefined);
-    
-    toast({
-      title: "Member deleted",
-      description: `${deletingMember.name} has been removed from the group.`,
-    });
+    deleteMemberMutation.mutate(deletingMember.id);
   };
 
-  const handleAddExpense = (expenseData: Omit<Expense, 'id'>) => {
-    const newExpense: Expense = {
-      ...expenseData,
-      id: Date.now().toString(),
-    };
-    
-    const updatedExpenses = [...expenses, newExpense];
-    setExpenses(updatedExpenses);
-    LocalStorage.saveExpenses(updatedExpenses);
-    
-    toast({
-      title: "Expense added",
-      description: `${expenseData.description} has been added.`,
-    });
+  // Expense mutations
+  const addExpenseMutation = useMutation({
+    mutationFn: (expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) =>
+      apiRequest('POST', '/api/expenses', {
+        ...expenseData,
+        amount: convertUIAmountToDb(expenseData.amount),
+      }),
+    onSuccess: (newExpense, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
+      toast({
+        title: "Expense added",
+        description: `${variables.description} has been added.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add expense. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateExpenseMutation = useMutation({
+    mutationFn: ({ id, expenseData }: { id: string; expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean } }) =>
+      apiRequest('PUT', `/api/expenses/${id}`, {
+        ...expenseData,
+        amount: convertUIAmountToDb(expenseData.amount),
+      }),
+    onSuccess: (updatedExpense, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
+      setEditingExpense(undefined);
+      toast({
+        title: "Expense updated",
+        description: `${variables.expenseData.description} has been updated.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update expense. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteExpenseMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest('DELETE', `/api/expenses/${id}`),
+    onSuccess: (_, deletedId) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
+      setDeletingExpense(undefined);
+      const deletedExpenseName = expenses.find(e => e.id === deletedId)?.description || 'Expense';
+      toast({
+        title: "Expense deleted",
+        description: `${deletedExpenseName} has been deleted.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete expense. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleAddExpense = (expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) => {
+    addExpenseMutation.mutate(expenseData);
   };
 
-  const handleEditExpense = (expenseData: Omit<Expense, 'id'>) => {
+  const handleEditExpense = (expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) => {
     if (!editingExpense) return;
-    
-    const updatedExpenses = expenses.map(expense =>
-      expense.id === editingExpense.id ? { ...expense, ...expenseData } : expense
-    );
-    
-    setExpenses(updatedExpenses);
-    LocalStorage.saveExpenses(updatedExpenses);
-    setEditingExpense(undefined);
-    
-    toast({
-      title: "Expense updated",
-      description: `${expenseData.description} has been updated.`,
-    });
+    updateExpenseMutation.mutate({ id: editingExpense.id, expenseData });
   };
 
   const handleDeleteExpense = () => {
     if (!deletingExpense) return;
-    
-    const updatedExpenses = expenses.filter(expense => expense.id !== deletingExpense.id);
-    setExpenses(updatedExpenses);
-    LocalStorage.saveExpenses(updatedExpenses);
-    setDeletingExpense(undefined);
-    
-    toast({
-      title: "Expense deleted",
-      description: `${deletingExpense.description} has been deleted.`,
-    });
+    deleteExpenseMutation.mutate(deletingExpense.id);
   };
 
   const handleToggleExpensePaid = (expenseId: string) => {
-    const updatedExpenses = expenses.map(expense =>
-      expense.id === expenseId ? { ...expense, isPaid: !expense.isPaid } : expense
-    );
-    
-    setExpenses(updatedExpenses);
-    LocalStorage.saveExpenses(updatedExpenses);
-    
     const expense = expenses.find(e => e.id === expenseId);
-    if (expense) {
-      toast({
-        title: expense.isPaid ? "Marked as unpaid" : "Marked as paid",
-        description: `${expense.description} has been ${expense.isPaid ? 'unmarked' : 'marked'} as paid.`,
-      });
-    }
+    if (!expense) return;
+    
+    updateExpenseMutation.mutate({ 
+      id: expenseId, 
+      expenseData: { 
+        ...expense, 
+        isPaid: !expense.isPaid 
+      }
+    });
   };
 
+  // Settlement handling - these are computed, so no backend storage needed
   const handleMarkSettlementPaid = (settlementId: string) => {
     const updatedSettlements = settlements.map(settlement =>
       settlement.id === settlementId ? { ...settlement, isPaid: true } : settlement
     );
     
     setSettlements(updatedSettlements);
-    LocalStorage.saveSettlements(updatedSettlements);
     
     toast({
       title: "Settlement marked as paid",
@@ -657,7 +730,6 @@ export default function Home() {
                     onClick={() => {
                       const optimizedSettlements = SettlementCalculator.optimizeSettlements(memberBalances, members);
                       setSettlements(optimizedSettlements);
-                      LocalStorage.saveSettlements(optimizedSettlements);
                       toast({
                         title: "Settlements optimized",
                         description: "Settlement calculations have been updated.",

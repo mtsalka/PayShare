@@ -1,6 +1,6 @@
 # Overview
 
-This is a full-stack expense splitting application similar to Splitwise, built with a modern React frontend and Express.js backend. The application allows users to manage group expenses by adding members, tracking expenses, and calculating settlements between users. The frontend is built using React with TypeScript, shadcn/ui components, and TailwindCSS for styling. The backend uses Express.js with TypeScript and is configured for PostgreSQL database integration using Drizzle ORM.
+This is a full-stack expense splitting application similar to Splitwise, built with a modern React frontend and Express.js backend with PostgreSQL database. The application allows users to manage group expenses by adding members, tracking expenses, and calculating optimized settlements between users. The system has been updated from localStorage to use a PostgreSQL database for persistent data storage. The frontend uses React with TypeScript, shadcn/ui components, TailwindCSS styling, and React Query for server state management. The backend provides RESTful API endpoints with Express.js, TypeScript, and Drizzle ORM for type-safe database operations.
 
 # User Preferences
 
@@ -26,10 +26,11 @@ Preferred communication style: Simple, everyday language.
 - **Build System**: ESBuild for production builds with Node.js targeting
 
 ## Data Storage Solutions
-- **Primary Database**: PostgreSQL configured through Neon Database serverless
+- **Primary Database**: PostgreSQL configured through Neon Database serverless with full persistence
 - **ORM**: Drizzle ORM with drizzle-kit for migrations and schema management
-- **Local Storage**: Browser localStorage for client-side data persistence of members, expenses, and settlements
+- **Database Schema**: Members, expenses, and settlements tables with proper relationships
 - **Session Management**: connect-pg-simple for PostgreSQL-backed session storage
+- **Client Storage**: React Query for server state caching (no localStorage dependency)
 
 ## Authentication and Authorization
 - **Session Management**: Express sessions with PostgreSQL session store

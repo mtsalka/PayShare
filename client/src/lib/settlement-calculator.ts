@@ -1,7 +1,18 @@
-import { Member, Expense, MemberBalance, Settlement } from './types';
+import { Member, MemberBalance, UiSettlement, convertDbAmountToUI } from './types';
+
+// Define UI expense type for the calculator
+interface UIExpense {
+  id: string;
+  description: string;
+  amount: number;
+  paidBy: string;
+  splitAmong: string[];
+  date: string;
+  isPaid: boolean;
+}
 
 export class SettlementCalculator {
-  static calculateMemberBalances(members: Member[], expenses: Expense[]): MemberBalance[] {
+  static calculateMemberBalances(members: Member[], expenses: UIExpense[]): MemberBalance[] {
     const balances: Record<string, number> = {};
     
     // Initialize all member balances to 0
@@ -17,7 +28,7 @@ export class SettlementCalculator {
       balances[expense.paidBy] += expense.amount;
       
       // Subtract split amount from each person involved
-      expense.splitAmong.forEach(memberId => {
+      expense.splitAmong.forEach((memberId: string) => {
         balances[memberId] -= splitAmount;
       });
     });
@@ -28,8 +39,8 @@ export class SettlementCalculator {
     }));
   }
 
-  static optimizeSettlements(memberBalances: MemberBalance[], members: Member[]): Settlement[] {
-    const settlements: Settlement[] = [];
+  static optimizeSettlements(memberBalances: MemberBalance[], members: Member[]): UiSettlement[] {
+    const settlements: UiSettlement[] = [];
     
     // Separate creditors (positive balance) and debtors (negative balance)
     const creditors = memberBalances
@@ -70,11 +81,11 @@ export class SettlementCalculator {
     return settlements;
   }
 
-  static getTotalExpenses(expenses: Expense[]): number {
+  static getTotalExpenses(expenses: UIExpense[]): number {
     return expenses.reduce((total, expense) => total + expense.amount, 0);
   }
 
-  static getPendingSettlementsCount(settlements: Settlement[]): number {
+  static getPendingSettlementsCount(settlements: UiSettlement[]): number {
     return settlements.filter(settlement => !settlement.isPaid).length;
   }
 }
