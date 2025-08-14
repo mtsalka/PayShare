@@ -260,7 +260,7 @@ export default function Home() {
     });
   };
 
-  // Settlement mutations
+  // Settlement mutations (keeping for any legacy usage)
   const createSettlementMutation = useMutation({
     mutationFn: (settlementData: { fromMember: string; toMember: string; amount: number }) =>
       apiRequest('POST', '/api/settlements', {
@@ -293,11 +293,44 @@ export default function Home() {
     markSettlementPaidMutation.mutate(settlementId);
   };
 
-  const handleCreateSettlementFromSuggestion = (suggestion: UiSettlement) => {
-    createSettlementMutation.mutate({
+  const handleMarkSuggestedSettlementPaid = (suggestion: UiSettlement) => {
+    // Create settlement as already paid
+    const markSuggestedPaidMutation = {
+      mutationFn: (settlementData: { fromMember: string; toMember: string; amount: number }) =>
+        apiRequest('POST', '/api/settlements', {
+          ...settlementData,
+          amount: convertUIAmountToDb(settlementData.amount),
+          isPaid: true, // Mark as paid immediately
+        }),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+        queryClient.invalidateQueries({ queryKey: ['/api/expenses'] }); // This will recalculate balances
+        toast({
+          title: "Settlement marked as paid",
+          description: "The settlement has been recorded as completed.",
+        });
+      },
+    };
+    
+    // Execute the mutation
+    apiRequest('POST', '/api/settlements', {
       fromMember: suggestion.from,
       toMember: suggestion.to,
-      amount: suggestion.amount,
+      amount: convertUIAmountToDb(suggestion.amount),
+      isPaid: true,
+    }).then(() => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
+      toast({
+        title: "Settlement marked as paid",
+        description: "The settlement has been recorded as completed.",
+      });
+    }).catch(() => {
+      toast({
+        title: "Error",
+        description: "Failed to mark settlement as paid. Please try again.",
+        variant: "destructive",
+      });
     });
   };
 
@@ -840,12 +873,12 @@ export default function Home() {
                               ) : (
                                 <Button
                                   size="sm"
-                                  variant="outline"
-                                  onClick={() => handleCreateSettlementFromSuggestion(settlement)}
-                                  data-testid={`button-save-settlement-${settlement.id}`}
+                                  className="bg-[#388E3C] hover:bg-green-700"
+                                  onClick={() => handleMarkSuggestedSettlementPaid(settlement)}
+                                  data-testid={`button-mark-settlement-paid-${settlement.id}`}
                                 >
-                                  <Plus className="w-4 h-4 mr-1" />
-                                  Save Settlement
+                                  <CheckCircle className="w-4 h-4 mr-1" />
+                                  Mark as Paid
                                 </Button>
                               )}
                             </div>
