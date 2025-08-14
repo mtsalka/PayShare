@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -42,8 +42,11 @@ export default function Home() {
     queryKey: ['/api/expenses'],
   });
 
-  // Convert DB expenses to UI format
-  const expenses: UIExpense[] = dbExpenses.map(convertDbExpenseToUI);
+  // Convert DB expenses to UI format with memoization to prevent infinite re-renders
+  const expenses: UIExpense[] = useMemo(() => 
+    dbExpenses.map(convertDbExpenseToUI), 
+    [dbExpenses]
+  );
 
   // Recalculate balances and settlements when members or expenses change
   useEffect(() => {
