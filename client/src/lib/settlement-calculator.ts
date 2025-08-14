@@ -1,0 +1,80 @@
+import { Member, Expense, MemberBalance, Settlement } from './types';
+
+export class SettlementCalculator {
+  static calculateMemberBalances(members: Member[], expenses: Expense[]): MemberBalance[] {
+    const balances: Record<string, number> = {};
+    
+    // Initialize all member balances to 0
+    members.forEach(member => {
+      balances[member.id] = 0;
+    });
+
+    // Calculate balances from expenses
+    expenses.forEach(expense => {
+      const splitAmount = expense.amount / expense.splitAmong.length;
+      
+      // Add amount to payer
+      balances[expense.paidBy] += expense.amount;
+      
+      // Subtract split amount from each person involved
+      expense.splitAmong.forEach(memberId => {
+        balances[memberId] -= splitAmount;
+      });
+    });
+
+    return members.map(member => ({
+      memberId: member.id,
+      balance: Math.round(balances[member.id] * 100) / 100, // Round to 2 decimal places
+    }));
+  }
+
+  static optimizeSettlements(memberBalances: MemberBalance[], members: Member[]): Settlement[] {
+    const settlements: Settlement[] = [];
+    
+    // Separate creditors (positive balance) and debtors (negative balance)
+    const creditors = memberBalances
+      .filter(balance => balance.balance > 0.01)
+      .sort((a, b) => b.balance - a.balance);
+    
+    const debtors = memberBalances
+      .filter(balance => balance.balance < -0.01)
+      .map(balance => ({ ...balance, balance: Math.abs(balance.balance) }))
+      .sort((a, b) => b.balance - a.balance);
+
+    let creditorIndex = 0;
+    let debtorIndex = 0;
+
+    while (creditorIndex < creditors.length && debtorIndex < debtors.length) {
+      const creditor = creditors[creditorIndex];
+      const debtor = debtors[debtorIndex];
+
+      const settlementAmount = Math.min(creditor.balance, debtor.balance);
+      
+      if (settlementAmount > 0.01) {
+        settlements.push({
+          id: `${debtor.memberId}-${creditor.memberId}-${Date.now()}`,
+          from: debtor.memberId,
+          to: creditor.memberId,
+          amount: Math.round(settlementAmount * 100) / 100,
+          isPaid: false,
+        });
+      }
+
+      creditor.balance -= settlementAmount;
+      debtor.balance -= settlementAmount;
+
+      if (creditor.balance < 0.01) creditorIndex++;
+      if (debtor.balance < 0.01) debtorIndex++;
+    }
+
+    return settlements;
+  }
+
+  static getTotalExpenses(expenses: Expense[]): number {
+    return expenses.reduce((total, expense) => total + expense.amount, 0);
+  }
+
+  static getPendingSettlementsCount(settlements: Settlement[]): number {
+    return settlements.filter(settlement => !settlement.isPaid).length;
+  }
+}
