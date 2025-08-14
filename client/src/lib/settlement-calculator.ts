@@ -96,4 +96,67 @@ export class SettlementCalculator {
   static getPendingSettlementsCount(settlements: UiSettlement[]): number {
     return settlements.filter(settlement => !settlement.isPaid).length;
   }
+
+  // Check if all settlements related to expenses are resolved (all members have zero balance)
+  static areAllSettlementsResolved(memberBalances: MemberBalance[]): boolean {
+    return memberBalances.every(balance => Math.abs(balance.balance) < 0.01);
+  }
+
+  // Get expenses that should be marked as paid (when all related settlements are resolved)
+  static getExpensesToMarkAsPaid(members: Member[], expenses: UIExpense[], paidSettlements: UiSettlement[]): string[] {
+    // Calculate balances for each expense individually to see which ones are settled
+    const expensesToMarkPaid: string[] = [];
+    
+    expenses.forEach(expense => {
+      if (expense.isPaid) return; // Already marked as paid
+      
+      // Calculate balances considering only this expense and relevant paid settlements
+      const expenseBalances = this.calculateMemberBalancesForExpense(members, expense, paidSettlements);
+      
+      // If all balances are near zero, this expense is fully settled
+      if (this.areAllSettlementsResolved(expenseBalances)) {
+        expensesToMarkPaid.push(expense.id);
+      }
+    });
+    
+    return expensesToMarkPaid;
+  }
+
+  // Helper method to calculate balances for a specific expense
+  private static calculateMemberBalancesForExpense(members: Member[], expense: UIExpense, paidSettlements: UiSettlement[]): MemberBalance[] {
+    const balances: Record<string, number> = {};
+    
+    // Initialize all member balances to 0
+    members.forEach(member => {
+      balances[member.id] = 0;
+    });
+
+    // Calculate balances from this specific expense
+    const splitAmount = expense.amount / expense.splitAmong.length;
+    
+    // Add amount to payer
+    balances[expense.paidBy] += expense.amount;
+    
+    // Subtract split amount from each person involved
+    expense.splitAmong.forEach((memberId: string) => {
+      balances[memberId] -= splitAmount;
+    });
+
+    // Apply relevant paid settlements (only those involving members of this expense)
+    const expenseMembers = new Set([expense.paidBy, ...expense.splitAmong]);
+    paidSettlements.forEach(settlement => {
+      // Only apply settlements between members involved in this expense
+      if (expenseMembers.has(settlement.from) && expenseMembers.has(settlement.to)) {
+        balances[settlement.from] += settlement.amount;
+        balances[settlement.to] -= settlement.amount;
+      }
+    });
+
+    return members
+      .filter(member => expenseMembers.has(member.id))
+      .map(member => ({
+        memberId: member.id,
+        balance: Math.round(balances[member.id] * 100) / 100,
+      }));
+  }
 }

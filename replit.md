@@ -2,6 +2,13 @@
 
 This is a full-stack expense splitting application similar to Splitwise, built with a modern React frontend and Express.js backend with PostgreSQL database. The application allows users to manage group expenses by adding members, tracking expenses, and calculating optimized settlements between users. The system has been updated from localStorage to use a PostgreSQL database for persistent data storage. The frontend uses React with TypeScript, shadcn/ui components, TailwindCSS styling, and React Query for server state management. The backend provides RESTful API endpoints with Express.js, TypeScript, and Drizzle ORM for type-safe database operations.
 
+## Recent Changes (August 14, 2025)
+
+✓ Fixed "Mark as paid" functionality for suggested settlements - buttons now correctly mark settlements as paid instead of just saving them
+✓ Implemented automatic expense payment marking - when all settlements for an expense are resolved, the expense is automatically marked as paid in the database
+✓ Updated member balance calculations to account for paid settlements, ensuring accurate debt tracking
+✓ Fixed circular dependency issues and infinite re-render loops in React components
+
 # User Preferences
 
 Preferred communication style: Simple, everyday language.

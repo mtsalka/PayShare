@@ -279,13 +279,43 @@ export default function Home() {
   });
 
   const markSettlementPaidMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest('PUT', `/api/settlements/${id}`, { isPaid: true }),
-    onSuccess: () => {
+    mutationFn: async (id: string) => {
+      // Mark settlement as paid
+      await apiRequest('PUT', `/api/settlements/${id}`, { isPaid: true });
+      
+      // Get updated settlements to check for auto-paid expenses
+      await queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      const updatedSettlements = await queryClient.fetchQuery({ queryKey: ['/api/settlements'] });
+      const updatedPaidSettlements = updatedSettlements.map(convertDbSettlementToUI).filter((s: UiSettlement) => s.isPaid);
+      
+      // Check which expenses should be marked as paid
+      const expensesToMarkPaid = SettlementCalculator.getExpensesToMarkAsPaid(members, expenses, updatedPaidSettlements);
+      
+      // Mark expenses as paid if their settlements are resolved
+      if (expensesToMarkPaid.length > 0) {
+        const markExpensesPromises = expensesToMarkPaid.map(expenseId => 
+          apiRequest('PUT', `/api/expenses/${expenseId}`, { isPaid: true })
+        );
+        
+        await Promise.all(markExpensesPromises);
+      }
+      
+      return { expensesToMarkPaid };
+    },
+    onSuccess: ({ expensesToMarkPaid }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
+      
       toast({
         title: "Settlement marked as paid",
-        description: "The settlement has been marked as completed.",
+        description: `Settlement completed${expensesToMarkPaid.length > 0 ? ` and ${expensesToMarkPaid.length} expense(s) automatically marked as paid` : ''}.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to mark settlement as paid. Please try again.",
+        variant: "destructive",
       });
     },
   });
@@ -294,45 +324,56 @@ export default function Home() {
     markSettlementPaidMutation.mutate(settlementId);
   };
 
-  const handleMarkSuggestedSettlementPaid = (suggestion: UiSettlement) => {
-    // Create settlement as already paid
-    const markSuggestedPaidMutation = {
-      mutationFn: (settlementData: { fromMember: string; toMember: string; amount: number }) =>
-        apiRequest('POST', '/api/settlements', {
-          ...settlementData,
-          amount: convertUIAmountToDb(settlementData.amount),
-          isPaid: true, // Mark as paid immediately
-        }),
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
-        queryClient.invalidateQueries({ queryKey: ['/api/expenses'] }); // This will recalculate balances
+  const handleMarkSuggestedSettlementPaid = async (suggestion: UiSettlement) => {
+    try {
+      // Create settlement as already paid
+      await apiRequest('POST', '/api/settlements', {
+        fromMember: suggestion.from,
+        toMember: suggestion.to,
+        amount: convertUIAmountToDb(suggestion.amount),
+        isPaid: true,
+      });
+
+      // Refresh settlements data
+      await queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      
+      // Get updated data to check for auto-paid expenses
+      const updatedSettlements = await queryClient.fetchQuery({ queryKey: ['/api/settlements'] });
+      const updatedPaidSettlements = updatedSettlements.map(convertDbSettlementToUI).filter((s: UiSettlement) => s.isPaid);
+      
+      // Check which expenses should be marked as paid
+      const expensesToMarkPaid = SettlementCalculator.getExpensesToMarkAsPaid(members, expenses, updatedPaidSettlements);
+      
+      // Mark expenses as paid if their settlements are resolved
+      if (expensesToMarkPaid.length > 0) {
+        const markExpensesPromises = expensesToMarkPaid.map(expenseId => 
+          apiRequest('PUT', `/api/expenses/${expenseId}`, { isPaid: true })
+        );
+        
+        await Promise.all(markExpensesPromises);
+        
+        toast({
+          title: "Settlement marked as paid",
+          description: `Settlement completed${expensesToMarkPaid.length > 0 ? ` and ${expensesToMarkPaid.length} expense(s) automatically marked as paid` : ''}.`,
+        });
+      } else {
         toast({
           title: "Settlement marked as paid",
           description: "The settlement has been recorded as completed.",
         });
-      },
-    };
-    
-    // Execute the mutation
-    apiRequest('POST', '/api/settlements', {
-      fromMember: suggestion.from,
-      toMember: suggestion.to,
-      amount: convertUIAmountToDb(suggestion.amount),
-      isPaid: true,
-    }).then(() => {
-      queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      }
+      
+      // Refresh all data
       queryClient.invalidateQueries({ queryKey: ['/api/expenses'] });
-      toast({
-        title: "Settlement marked as paid",
-        description: "The settlement has been recorded as completed.",
-      });
-    }).catch(() => {
+      queryClient.invalidateQueries({ queryKey: ['/api/settlements'] });
+      
+    } catch (error) {
       toast({
         title: "Error",
         description: "Failed to mark settlement as paid. Please try again.",
         variant: "destructive",
       });
-    });
+    }
   };
 
   const getMemberName = (memberId: string) => {
