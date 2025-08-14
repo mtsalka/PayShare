@@ -17,7 +17,7 @@ type MemberFormData = z.infer<typeof memberSchema>;
 interface MemberFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (member: Omit<Member, 'id'>) => void;
+  onSubmit: (member: { name: string; initials: string; color: string }) => void;
   member?: Member;
 }
 

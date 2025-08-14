@@ -21,7 +21,7 @@ type ExpenseFormData = z.infer<typeof expenseSchema>;
 interface ExpenseFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (expense: Omit<UIExpense, 'id' | 'createdAt'>) => void;
+  onSubmit: (expense: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) => void;
   members: Member[];
   expense?: UIExpense;
 }
@@ -43,7 +43,6 @@ export function ExpenseForm({ isOpen, onClose, onSubmit, members, expense }: Exp
       amount: data.amount,
       paidBy: data.paidBy,
       splitAmong: data.splitAmong,
-      date: expense?.date || new Date().toISOString(),
       isPaid: expense?.isPaid || false,
     });
 

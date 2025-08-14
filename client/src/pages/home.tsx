@@ -136,6 +136,7 @@ export default function Home() {
 
   const handleAddMember = (memberData: { name: string; initials: string; color: string }) => {
     addMemberMutation.mutate(memberData);
+    setShowMemberForm(false);
   };
 
   const handleEditMember = (memberData: { name: string; initials: string; color: string }) => {
@@ -233,6 +234,7 @@ export default function Home() {
 
   const handleAddExpense = (expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) => {
     addExpenseMutation.mutate(expenseData);
+    setShowExpenseForm(false);
   };
 
   const handleEditExpense = (expenseData: { description: string; amount: number; paidBy: string; splitAmong: string[]; isPaid: boolean }) => {
